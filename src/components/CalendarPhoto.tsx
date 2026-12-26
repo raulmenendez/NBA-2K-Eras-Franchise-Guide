@@ -1,6 +1,7 @@
-import { AlertTriangle, Camera, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Camera, Images, Loader2, X } from 'lucide-react';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTouch } from '../hooks/useTouch';
 import { usePrefs } from '../i18n/PreferencesContext';
 import { Game } from '../utils/gameDay';
 import { CalendarReading, readCalendarPhoto } from '../utils/photoOcr';
@@ -14,7 +15,9 @@ type Matchup = ReturnType<typeof useMatchup>;
 /** «Read photo» button for the calendar: opens the gallery/camera, then the review sheet. */
 export function CalendarPhotoButton({ m }: { m: Matchup }) {
   const { t } = usePrefs();
+  const touch = useTouch();
   const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[] | null>(null);
   const onFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const list = Array.from(e.target.files ?? []);
@@ -24,14 +27,27 @@ export function CalendarPhotoButton({ m }: { m: Matchup }) {
   return (
     <>
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFiles} />
       <button
         type="button"
-        onClick={() => input.current?.click()}
+        // On a phone or tablet the camera opens straight away; on a PC, the files.
+        onClick={() => (touch ? camera : input).current?.click()}
         className="inline-flex items-center gap-1.5 min-h-9 px-2.5 rounded-md border border-slate-200 text-[12.5px] font-semibold text-slate-700 cursor-pointer"
       >
         <Camera className="w-3.5 h-3.5" />
         {t('Read photo')}
       </button>
+      {touch && (
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          aria-label={t('Gallery')}
+          title={t('Gallery')}
+          className="inline-flex items-center justify-center min-h-9 w-9 rounded-md border border-slate-200 text-slate-700 cursor-pointer"
+        >
+          <Images className="w-3.5 h-3.5" />
+        </button>
+      )}
       {files && <CalendarPhotoSheet m={m} files={files} onClose={() => setFiles(null)} />}
     </>
   );
@@ -130,7 +146,9 @@ function CalendarPhotoSheet({ m, files, onClose }: { m: Matchup; files: File[]; 
   const count = useRef(0);
   const busy = useRef(false);
   const alive = useRef(true);
+  const touch = useTouch();
   const more = useRef<HTMLInputElement>(null);
+  const moreCamera = useRef<HTMLInputElement>(null);
   const urls = useRef<string[]>([]);
 
   useEffect(() => {
@@ -250,14 +268,25 @@ function CalendarPhotoSheet({ m, files, onClose }: { m: Matchup; files: File[]; 
               </div>
             ))}
             <input ref={more} type="file" accept="image/*" multiple className="hidden" onChange={onMore} />
+            <input ref={moreCamera} type="file" accept="image/*" capture="environment" className="hidden" onChange={onMore} />
             <button
               type="button"
-              onClick={() => more.current?.click()}
+              onClick={() => (touch ? moreCamera : more).current?.click()}
               className="shrink-0 w-[104px] h-[74px] rounded-lg border-2 border-dashed border-slate-300 text-slate-600 text-[12px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-slate-400"
             >
               <Camera className="w-4 h-4" />
-              {t('Another photo')}
+              {touch ? t('Take another') : t('Another photo')}
             </button>
+            {touch && (
+              <button
+                type="button"
+                onClick={() => more.current?.click()}
+                className="shrink-0 w-[80px] h-[74px] rounded-lg border-2 border-dashed border-slate-300 text-slate-600 text-[12px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-slate-400"
+              >
+                <Images className="w-4 h-4" />
+                {t('Gallery')}
+              </button>
+            )}
           </div>
 
           <CalendarRows review={review} />
