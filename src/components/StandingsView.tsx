@@ -217,7 +217,16 @@ function StandingsTable({
  * Standings of your save, read from photos of the game (MyNBA › Standings) or typed by hand,
  * by conference or division, next to the real NBA after the same number of games.
  */
-export function StandingsView({ state, onSetDay }: { state: LeagueLedgerState; onSetDay: (day: string) => void }) {
+export function StandingsView({
+  state,
+  onSetDay,
+  landed = false,
+}: {
+  state: LeagueLedgerState;
+  onSetDay: (day: string) => void;
+  /** The app opened here on its own: on the results of your save, whatever you looked at last. */
+  landed?: boolean;
+}) {
   const { t, lang } = usePrefs();
   const season = state.activeSeason;
   const saved = useStandings(ERA.id, season);
@@ -234,10 +243,11 @@ export function StandingsView({ state, onSetDay }: { state: LeagueLedgerState; o
     setMode(m);
     store(MODE_KEY, m);
   };
-  const [world, setWorld] = useState<World>(() => (stored(STANDINGS_WORLD_KEY) === 'real' ? 'real' : 'mine'));
+  const [world, setWorld] = useState<World>(() => (!landed && stored(STANDINGS_WORLD_KEY) === 'real' ? 'real' : 'mine'));
   const [tab, setTab] = useState<Tab>(() => {
     // Your save opens on the bracket once it is in the playoffs.
     if (world === 'mine' && agendaDay && agendaDay >= postseasonStart(season)) return 'playoffs';
+    if (landed) return 'results';
     return TABS.find((x) => x === stored(STANDINGS_TAB_KEY)) ?? 'table';
   });
   const pickWorld = (w: World) => {
@@ -262,10 +272,12 @@ export function StandingsView({ state, onSetDay }: { state: LeagueLedgerState; o
   const shownTab = tabs.includes(tab) ? tab : tabs[0];
   // Real news since your last look: what you had seen when this screen opened; opening it marks
   // everything as seen (the cup's counter clears), the strip and the arrows stay for this visit.
+  // When the app opens here on its own, only the real league counts as looking at it.
   const [seenBefore] = useState(readRealSeen);
+  const looked = !landed || inReal;
   useEffect(() => {
-    if (news && real) markRealSeen(snapshotOf(real, season));
-  }, [news, real, season]);
+    if (news && real && looked) markRealSeen(snapshotOf(real, season));
+  }, [news, real, season, looked]);
   const latestLines = useMemo(() => (news && real ? realTable(real, lastPlayedDay(real) ?? '') : null), [news, real]);
   const newGames = news && real ? newGamesSince(real, seenBefore) : 0;
   const moves = useMemo(() => (news && real ? placeChanges(conferencePlaces(real, season), seenBefore) : {}), [news, real, season, seenBefore]);
