@@ -138,8 +138,17 @@ export function SimResultsPanel({
 }) {
   const { t } = usePrefs();
   const label = useDayLabel();
-  const days = useMemo(() => games.map(([d]) => d), [games]);
-  // Where your save is: the last game up to your Agenda day, else the last one with a result.
+  // Your Agenda day when the others play and you do not, if your save follows the real schedule
+  // (your last game before that day is also a real one).
+  const leagueDay = useMemo(() => {
+    const mine = myTeam ? schedule?.[myTeam] : undefined;
+    if (!agendaDay || !schedule || !mine || allGames[agendaDay] || mine.some((g) => g[0] === agendaDay)) return null;
+    const last = games.filter(([d]) => d < agendaDay).pop() ?? games[0];
+    const follows = last && mine.some((g) => g[0] === last[0] && g[1] === last[1].rival);
+    return follows && fixturesOn(schedule, agendaDay, true).length ? agendaDay : null;
+  }, [agendaDay, schedule, myTeam, allGames, games]);
+  const days = useMemo(() => [...games.map(([d]) => d), ...(leagueDay ? [leagueDay] : [])].sort(), [games, leagueDay]);
+  // Where your save is: your Agenda day or the last one with games before it, else the last one with a result.
   const home = useMemo(() => {
     const upTo = agendaDay ? days.filter((d) => d <= agendaDay).pop() : games.filter(([, g]) => g.result).pop()?.[0];
     return upTo ?? days[0] ?? null;
@@ -148,57 +157,60 @@ export function SimResultsPanel({
   useEffect(() => setDay(home), [home]);
   const [scoreDay, setScoreDay] = useState<string | null>(null);
   const [editDay, setEditDay] = useState<string | null>(null);
-  const day = picked && allGames[picked] ? picked : home;
+  const day = picked && (allGames[picked] || picked === leagueDay) ? picked : home;
   const game = day ? allGames[day] : undefined;
   if (!myTeam) return <p className="text-[13px] text-slate-500 px-1 py-2">{t('Choose your team to see its games here.')}</p>;
-  if (!day || !game)
+  if (!day || (!game && day !== leagueDay))
     return <p className="text-[13px] text-slate-500 px-1 py-2">{t('No games yet: add them in the Agenda’s calendar, by photo or by hand.')}</p>;
 
-  const real = schedule?.[myTeam]?.find((g) => g[0] === day && g[1] === game.rival);
-  const others = real && schedule ? fixturesOn(schedule, day, true).filter((g) => g.away !== myTeam && g.home !== myTeam) : [];
-  const away = game.away ? myTeam : game.rival;
-  const homeTeam = game.away ? game.rival : myTeam;
-  const winner = game.result ? (game.result === 'W' ? myTeam : game.rival) : undefined;
-  const points = (id: string) => game.score?.[id === myTeam ? 0 : 1] ?? (id === winner ? t('Win') : '');
+  const real = game && schedule?.[myTeam]?.find((g) => g[0] === day && g[1] === game.rival);
+  const others = (real || !game) && schedule ? fixturesOn(schedule, day, true).filter((g) => g.away !== myTeam && g.home !== myTeam) : [];
+  const away = game?.away ? myTeam : (game?.rival ?? '');
+  const homeTeam = game?.away ? game.rival : myTeam;
+  const winner = game?.result ? (game.result === 'W' ? myTeam : game.rival) : undefined;
+  const points = (id: string) => game?.score?.[id === myTeam ? 0 : 1] ?? (id === winner ? t('Win') : '');
+  const total = others.length + (game ? 1 : 0);
   const realWon = real && real[3] !== undefined && real[4] !== undefined ? real[3] > real[4] : null;
   return (
     <>
       <WeekStrip days={days} day={day} onPick={setDay} isPlayed={(d) => Boolean(allGames[d]?.result)} />
       <DayHeading
         title={label(day, true)}
-        note={others.length > 0 ? t('{n} games', { n: others.length + 1 }) : t(game.result ? 'Your game' : 'Your game · to be played')}
+        note={others.length > 0 ? t(total === 1 ? '1 game' : '{n} games', { n: total }) : t(game?.result ? 'Your game' : 'Your game · to be played')}
         back={home && day !== home ? { label: t('Back to your day'), go: () => setDay(home) } : undefined}
       />
       <div className="grid gap-1.5 sm:grid-cols-2 items-start">
-        <FixtureCard
-          game={{ away, home: homeTeam }}
-          season={season}
-          myTeam={myTeam}
-          records={records}
-          score={winner ? [points(away), points(homeTeam)] : undefined}
-          winner={winner}
-        >
-          <div className="mt-1.5 pt-1 border-t border-amber-200 dark:border-amber-500/30 flex items-center justify-between gap-2 font-normal">
-            <span className="text-[12px] text-slate-600">
-              {realWon !== null && (
-                <>
-                  {t('In real life')}:{' '}
-                  <span className="whitespace-nowrap">
-                    {t(realWon ? 'Won' : 'Lost')} {real![3]}-{real![4]}
-                  </span>
-                </>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => setScoreDay(day)}
-              className="shrink-0 inline-flex items-center gap-1 h-9 px-1.5 -mb-1 rounded-lg text-[12.5px] font-semibold text-slate-900 hover:underline cursor-pointer"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              {t(game.result ? 'Edit' : 'Note result')}
-            </button>
-          </div>
-        </FixtureCard>
+        {game && (
+          <FixtureCard
+            game={{ away, home: homeTeam }}
+            season={season}
+            myTeam={myTeam}
+            records={records}
+            score={winner ? [points(away), points(homeTeam)] : undefined}
+            winner={winner}
+          >
+            <div className="mt-1.5 pt-1 border-t border-amber-200 dark:border-amber-500/30 flex items-center justify-between gap-2 font-normal">
+              <span className="text-[12px] text-slate-600">
+                {realWon !== null && (
+                  <>
+                    {t('In real life')}:{' '}
+                    <span className="whitespace-nowrap">
+                      {t(realWon ? 'Won' : 'Lost')} {real![3]}-{real![4]}
+                    </span>
+                  </>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => setScoreDay(day)}
+                className="shrink-0 inline-flex items-center gap-1 h-9 px-1.5 -mb-1 rounded-lg text-[12.5px] font-semibold text-slate-900 hover:underline cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                {t(game.result ? 'Edit' : 'Note result')}
+              </button>
+            </div>
+          </FixtureCard>
+        )}
         {others.map((g) => (
           <FixtureCard key={g.away + g.home} game={g} season={season} myTeam={myTeam} records={records} />
         ))}

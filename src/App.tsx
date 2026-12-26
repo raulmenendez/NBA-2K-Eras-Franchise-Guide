@@ -197,6 +197,9 @@ function loadInitialState(): LeagueLedgerState {
   }
 }
 
+/** What a wide screen opens on: League → Your save → Results, beside the Agenda. */
+const LANDING = { tab: 'standings' as ActiveTab, landed: true };
+
 export default function App({
   initialTab = 'history',
   initialToast = null,
@@ -204,13 +207,14 @@ export default function App({
 }: { initialTab?: ActiveTab; initialToast?: string | null; onTabChange?: (tab: ActiveTab) => void } = {}) {
   const [state, setState] = useState<LeagueLedgerState>(loadInitialState);
   // PCs and landscape tablets: the full Agenda is a fixed column beside every section, so there is
-  // no separate Agenda page there and the app opens on Traspasos.
+  // no separate Agenda page there and the app opens on the results of your save (League).
   const isWide = useMediaQuery(WIDE_QUERY);
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+  const [{ tab: activeTab, landed }, setPlace] = useState<{ tab: ActiveTab; /** Opened by the app, not picked by you */ landed: boolean }>(() =>
     initialTab === 'history' && typeof window !== 'undefined' && window.matchMedia?.(WIDE_QUERY).matches
-      ? 'queue'
-      : initialTab
+      ? LANDING
+      : { tab: initialTab, landed: false }
   );
+  const setActiveTab = useCallback((tab: ActiveTab) => setPlace({ tab, landed: false }), []);
   // A new visit starts the Standings view over, on the tab it was asked for (it may be open already).
   const [standingsVisit, setStandingsVisit] = useState(0);
   // The Agenda's standings card and the W-L in Game Day open the Standings tab.
@@ -224,7 +228,7 @@ export default function App({
   }, []);
 
   useEffect(() => {
-    if (isWide && activeTab === 'history') setActiveTab('queue');
+    if (isWide && activeTab === 'history') setPlace(LANDING);
   }, [isWide, activeTab]);
   const agendaColumnRef = useRef<HTMLDivElement>(null);
   // «See what’s missing» from the % in the Agenda column opens that list in Plantillas
@@ -286,8 +290,11 @@ export default function App({
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
-    onTabChange?.(activeTab);
-  }, [activeTab, onTabChange]);
+  }, [activeTab]);
+  // A reload with new data comes back to this tab; to the opening screen if you have not left it.
+  useEffect(() => {
+    onTabChange?.(landed ? 'history' : activeTab);
+  }, [activeTab, landed, onTabChange]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -819,7 +826,7 @@ export default function App({
           )}
 
           {activeTab === 'draft' && <DraftStars state={state} />}
-          {activeTab === 'standings' && <StandingsView key={standingsVisit} state={state} onSetDay={handleSetAgendaDay} />}
+          {activeTab === 'standings' && <StandingsView key={standingsVisit} state={state} onSetDay={handleSetAgendaDay} landed={landed} />}
 
           {activeTab === 'log' && (
             <TransactionLogView
