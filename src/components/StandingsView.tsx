@@ -1,7 +1,8 @@
-import { AlertTriangle, Camera, Check, ChevronDown, ChevronUp, Gamepad2, Globe, Loader2, PenLine, Trophy, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, ChevronDown, ChevronUp, Gamepad2, Globe, Images, Loader2, PenLine, Trophy, X } from 'lucide-react';
 import { ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ERA, isCurrentSeason, TEAMS } from '../data/era';
+import { useTouch } from '../hooks/useTouch';
 import { usePrefs } from '../i18n/PreferencesContext';
 import { useMyTeam } from '../myTeam';
 import { resolveIdentity, useTeamLook } from '../teamLook';
@@ -286,7 +287,9 @@ export function StandingsView({ state, onSetDay }: { state: LeagueLedgerState; o
   const [sheet, setSheet] = useState<{ files: File[] } | { manual: true; only?: string } | null>(null);
   const [bracketFiles, setBracketFiles] = useState<File[] | null>(null);
   const edit = (id: string) => setSheet({ manual: true, only: id });
+  const touch = useTouch();
   const fileInput = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   // A real game opens in place of this screen; going back returns to its day, where you were.
   const [realGame, setRealGame] = useState<RealResult | null>(null);
   const [lastOpened, setLastOpened] = useState<RealResult | null>(null);
@@ -532,6 +535,7 @@ export function StandingsView({ state, onSetDay }: { state: LeagueLedgerState; o
           <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{t('League')}</h1>
         </div>
         <input ref={fileInput} type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
+        <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFiles} />
         {/* Both change your save only. */}
         {!inReal && (
           <div className="shrink-0 flex items-center gap-2">
@@ -547,12 +551,24 @@ export function StandingsView({ state, onSetDay }: { state: LeagueLedgerState; o
             )}
             <button
               type="button"
-              onClick={() => fileInput.current?.click()}
+              // On a phone or tablet the camera opens straight away; on a PC, the files.
+              onClick={() => (touch ? camera : fileInput).current?.click()}
               className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-brand-orange text-[#fff] text-sm font-bold shadow-sm cursor-pointer active:scale-[0.98]"
             >
               <Camera className="w-4 h-4" />
               {t('Read photo')}
             </button>
+            {touch && (
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                aria-label={t('Gallery')}
+                title={t('Gallery')}
+                className="shrink-0 inline-flex items-center justify-center h-10 w-10 rounded-xl border border-slate-200 bg-white text-slate-800 cursor-pointer active:scale-[0.98]"
+              >
+                <Images className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -862,7 +878,9 @@ function ReviewSheet({
   const [photos, setPhotos] = useState<Photo[]>([]);
   const queue = useRef<File[]>([]);
   const busy = useRef(false);
+  const touch = useTouch();
   const more = useRef<HTMLInputElement>(null);
+  const moreCamera = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -1010,14 +1028,25 @@ function ReviewSheet({
                 </div>
               ))}
               <input ref={more} type="file" accept="image/*" multiple className="hidden" onChange={onMore} />
+              <input ref={moreCamera} type="file" accept="image/*" capture="environment" className="hidden" onChange={onMore} />
               <button
                 type="button"
-                onClick={() => more.current?.click()}
+                onClick={() => (touch ? moreCamera : more).current?.click()}
                 className="shrink-0 w-[104px] h-[74px] rounded-lg border-2 border-dashed border-slate-300 text-slate-600 text-[12px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-slate-400"
               >
                 <Camera className="w-4 h-4" />
-                {photos.length ? t('Another photo') : t('Read photo')}
+                {photos.length ? (touch ? t('Take another') : t('Another photo')) : t('Read photo')}
               </button>
+              {touch && (
+                <button
+                  type="button"
+                  onClick={() => more.current?.click()}
+                  className="shrink-0 w-[80px] h-[74px] rounded-lg border-2 border-dashed border-slate-300 text-slate-600 text-[12px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-slate-400"
+                >
+                  <Images className="w-4 h-4" />
+                  {t('Gallery')}
+                </button>
+              )}
             </div>
           )}
 
